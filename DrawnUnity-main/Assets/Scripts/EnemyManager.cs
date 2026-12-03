@@ -91,19 +91,26 @@ public class EnemyManager
 
             if (collidingIds.Contains(world.PlayerId) == true)
             {
-                if (enemy.DamageCooldown <= 0f)
+                if (GameUI.Instance != null)
                 {
-                    if (GameUI.Instance != null)
+                    if (GameUI.Instance.invincible == true)
                     {
-                        GameUI.Instance.TakeDamage(enemy.Damage);
+                        DespawnEnemy(enemy);
                     }
-                    DespawnEnemy(enemy);
+                    else
+                    {
+                        if (enemy.DamageCooldown <= 0f)
+                        {
+                            GameUI.Instance.TakeDamage(enemy.Damage);
+                            DespawnEnemy(enemy);
+                        }
+                    }
                 }
             }
         }
     }
 
-    private void DespawnEnemy(Enemy enemy)
+    public void DespawnEnemy(Enemy enemy)
     {
         enemy.Active = false;
 

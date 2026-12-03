@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// A box with no rotation, described by a center and a size.
 public class AABBBounds
 {
     public Vector3 Center { get; private set; }
@@ -29,7 +28,6 @@ public class AABBBounds
         Max = center + Extents;
     }
 
-    // Two boxes overlap unless one is fully to one side of the other on some axis.
     public bool Intersects(AABBBounds other)
     {
         return !(Max.x < other.Min.x || Min.x > other.Max.x ||
@@ -38,8 +36,6 @@ public class AABBBounds
     }
 }
 
-// Keeps every box's collider in one place so scripts can ask
-// "would I overlap anything at this position?" instead of using Unity physics.
 public class CollisionManager : MonoBehaviour
 {
     private static CollisionManager _instance;
@@ -60,6 +56,12 @@ public class CollisionManager : MonoBehaviour
 
     private readonly Dictionary<int, AABBBounds> _colliders = new Dictionary<int, AABBBounds>();
     private int nextID = 0;
+
+    public void Reset()
+    {
+        _colliders.Clear();
+        nextID = 0;
+    }
 
     public int RegisterCollider(Vector3 center, Vector3 size, bool isPlayer = false)
     {
@@ -89,24 +91,29 @@ public class CollisionManager : MonoBehaviour
         }
     }
 
-    // Checks box "id" against every other box as if it were at newCenter.
     public bool CheckCollision(int id, Vector3 newCenter, out List<int> collidingIds)
     {
         collidingIds = new List<int>();
         if (!_colliders.TryGetValue(id, out AABBBounds current))
+        {
             return false;
+        }
 
         AABBBounds temp = new AABBBounds(newCenter, current.Size, -1);
 
         foreach (var kvp in _colliders)
         {
-            if (kvp.Key == id) continue;
+            if (kvp.Key == id)
+            {
+                continue;
+            }
 
             if (temp.Intersects(kvp.Value))
             {
                 collidingIds.Add(kvp.Key);
             }
         }
+
         return collidingIds.Count > 0;
     }
 
@@ -116,6 +123,7 @@ public class CollisionManager : MonoBehaviour
         {
             return bounds.Matrix;
         }
+
         return Matrix4x4.identity;
     }
 }

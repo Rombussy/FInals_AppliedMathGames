@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class EnhancedMeshGenerator : MonoBehaviour
@@ -8,6 +9,10 @@ public class EnhancedMeshGenerator : MonoBehaviour
     public float width = 1f;
     public float height = 1f;
     public float depth = 1f;
+
+    [Header("Culling")]
+    public float cullDistance = 40f;
+    public float cullSide = 12f;
 
     [Header("Player")]
     public float movementSpeed = 5f;
@@ -32,6 +37,26 @@ public class EnhancedMeshGenerator : MonoBehaviour
     public Vector3 lethalA = new Vector3(14f, 1f, 0f);
     public Vector3 lethalB = new Vector3(20f, 1f, 0f);
 
+    [Header("Powerups")]
+    public Material powerupMaterial;
+    public Material invincibleMaterial;
+    public Vector3 lifePickupA = new Vector3(3f, 1f, 0f);
+    public Vector3 invinciblePickupA = new Vector3(6f, 1f, 0f);
+    public Vector3 powerupSize = new Vector3(1f, 1f, 1f);
+    public float powerupSpinSpeed = 90f;
+    public float invincibleDuration = 5f;
+
+    [Header("Fireball")]
+    public Material fireballMaterial;
+    public float fireballSpeed = 12f;
+    public float fireballLifetime = 3f;
+    public Vector3 fireballSize = new Vector3(1f, 1f, 1f);
+
+    [Header("Goal")]
+    public Material goalMaterial;
+    public Vector3 goalA = new Vector3(8f, 1f, 0f);
+    public Vector3 goalSize = new Vector3(1.5f, 2f, 1f);
+
     [Header("Camera")]
     public PlayerCameraFollow cameraFollow;
 
@@ -55,13 +80,23 @@ public class EnhancedMeshGenerator : MonoBehaviour
     private ObstacleManager obstacleManager;
     private InstancedBoxRenderer obstacleRenderer;
     private InstancedBoxRenderer lethalRenderer;
+    private PowerupManager powerupManager;
+    private InstancedBoxRenderer powerupRenderer;
+    private InstancedBoxRenderer invincibleRenderer;
+    private FireballManager fireballManager;
+    private InstancedBoxRenderer fireballRenderer;
+    private GoalManager goalManager;
+    private InstancedBoxRenderer goalRenderer;
+    private CameraRangeCuller culler;
 
     void Start()
     {
         SetupCamera();
+        CollisionManager.Instance.Reset();
 
         Mesh mesh = CubeMeshBuilder.Build(width, height, depth);
         Mesh pyramidMesh = PyramidMesh.Build();
+        Mesh sphereMesh = SphereMesh.Build();
 
         boxRenderer = new InstancedBoxRenderer(mesh, material);
 
@@ -76,6 +111,39 @@ public class EnhancedMeshGenerator : MonoBehaviour
             obstacleMaterial.enableInstancing = true;
             obstacleRenderer = new InstancedBoxRenderer(mesh, obstacleMaterial);
             lethalRenderer = new InstancedBoxRenderer(pyramidMesh, obstacleMaterial);
+        }
+
+        if (powerupMaterial != null)
+        {
+            powerupMaterial.enableInstancing = true;
+            powerupRenderer = new InstancedBoxRenderer(mesh, powerupMaterial);
+        }
+
+        if (invincibleMaterial != null)
+        {
+            invincibleMaterial.enableInstancing = true;
+            invincibleRenderer = new InstancedBoxRenderer(mesh, invincibleMaterial);
+        }
+
+        if (fireballMaterial != null)
+        {
+            fireballMaterial.enableInstancing = true;
+            fireballRenderer = new InstancedBoxRenderer(sphereMesh, fireballMaterial);
+        }
+
+        if (goalMaterial != null)
+        {
+            goalMaterial.enableInstancing = true;
+            goalRenderer = new InstancedBoxRenderer(mesh, goalMaterial);
+        }
+
+        if (cameraFollow != null)
+        {
+            Camera cam = cameraFollow.GetComponent<Camera>();
+            if (cam != null)
+            {
+                culler = new CameraRangeCuller(cam, cullDistance, cullSide);
+            }
         }
 
         world = new BoxWorld(width, height, depth);
@@ -95,25 +163,59 @@ public class EnhancedMeshGenerator : MonoBehaviour
         obstacleManager.SpawnObstacle(lethalA, lethalSize, true);
         obstacleManager.SpawnObstacle(lethalB, lethalSize, true);
 
+        powerupManager = new PowerupManager(world, powerupSpinSpeed);
+        powerupManager.SpawnLife(lifePickupA, powerupSize);
+        powerupManager.SpawnInvincible(invinciblePickupA, powerupSize, invincibleDuration);
+
+        fireballManager = new FireballManager(enemyManager, fireballSpeed, fireballLifetime, fireballSize);
+
+        goalManager = new GoalManager(world, goalSize);
+        goalManager.SpawnGoal(goalA);
+
         player = new PlayerController(world, cameraFollow, playerStart, movementSpeed, gravity, jumpVelocity, jumpGravity, groundDistance);
     }
 
     void Update()
     {
         player.Tick(Time.deltaTime);
-        enemyManager.Tick(Time.deltaTime);
-        obstacleManager.Tick();
-        boxRenderer.Render(world.Matrices);
 
-        if (enemyRenderer != null)
+        if (Input.GetKeyDown(KeyCode.F))
         {
-            enemyRenderer.Render(enemyManager.Matrices);
+            Vector3 playerPos = CollisionManager.Instance.GetMatrix(world.PlayerId).GetPosition();
+            fireballManager.Fire(playerPos);
         }
 
-        if (obstacleRenderer != null)
+        enemyManager.Tick(Time.deltaTime);
+        obstacleManager.Tick();
+        powerupManager.Tick(Time.deltaTime);
+        fireballManager.Tick(Time.deltaTime);
+        goalManager.Tick();
+
+        boxRenderer.Render(world.Matrices);
+
+        RenderCulled(enemyRenderer, enemyManager.Matrices);
+        RenderCulled(obstacleRenderer, obstacleManager.Matrices);
+        RenderCulled(lethalRenderer, obstacleManager.LethalMatrices);
+        RenderCulled(powerupRenderer, powerupManager.Matrices);
+        RenderCulled(invincibleRenderer, powerupManager.InvincibleMatrices);
+        RenderCulled(fireballRenderer, fireballManager.Matrices);
+        RenderCulled(goalRenderer, goalManager.Matrices);
+    }
+
+    private void RenderCulled(InstancedBoxRenderer renderer, List<Matrix4x4> matrices)
+    {
+        if (renderer == null)
         {
-            obstacleRenderer.Render(obstacleManager.Matrices);
-            lethalRenderer.Render(obstacleManager.LethalMatrices);
+            return;
+        }
+
+        if (culler != null)
+        {
+            renderer.Render(culler.Cull(matrices));
+        }
+        else
+        {
+            renderer.Render(matrices);
         }
     }
 

@@ -74,7 +74,10 @@ public class ObstacleManager
             {
                 if (GameUI.Instance != null)
                 {
-                    GameUI.Instance.Kill();
+                    if (GameUI.Instance.invincible == false)
+                    {
+                        GameUI.Instance.Kill();
+                    }
                 }
             }
         }
